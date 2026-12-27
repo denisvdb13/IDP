@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDP — Intelligent Document Processing</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header>
+    <h1>IDP</h1>
+    <p>Intelligent Document Processing — extraction, classification et validation</p>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="validation">Validation</button>
+    <button class="tab" data-tab="types">Types de documents</button>
+    <button class="tab" data-tab="inbox">Dépôt (inbox)</button>
+  </nav>
+
+  <main>
+    <section id="tab-validation">
+      <section class="card" id="upload-card">
+        <h2>Importer un document</h2>
+        <div class="upload-row">
+          <input type="file" id="file-input" accept=".eml,.pdf,.txt,.md,.csv">
+          <button id="upload-button">Importer</button>
+        </div>
+        <p class="hint">Formats : .eml (email + pièces jointes), .pdf, .txt, .md, .csv</p>
+      </section>
+
+      <section class="stats" id="stats"></section>
+
+      <section class="content">
+        <div class="card" id="list-card">
+          <h2>Documents</h2>
+          <ul id="document-list"></ul>
+        </div>
+        <div class="card" id="detail-card">
+          <h2>Détail</h2>
+          <p class="hint">Sélectionnez un document dans la liste.</p>
+        </div>
+      </section>
+    </section>
+
+    <section id="tab-types" hidden>
+      <div class="content">
+        <div class="card" id="types-list-card">
+          <h2>Types de documents</h2>
+          <button id="new-type-button">+ Nouveau type</button>
+          <ul id="types-list"></ul>
+        </div>
+        <div class="card" id="type-editor">
+          <h2>Configuration</h2>
+          <p class="hint">Sélectionnez un type dans la liste ou créez-en un nouveau.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-inbox" hidden>
+      <div class="card">
+        <h2>Dépôt manuel de documents</h2>
+        <p>Déposez vos fichiers dans le dossier suivant :</p>
+        <p><code id="inbox-dir">…</code></p>
+        <p class="hint">L'outil surveille ce dossier et traite automatiquement chaque nouveau fichier : classification puis extraction selon le type de document détecté. Un fichier modifié est retraité.</p>
+        <p id="inbox-files"></p>
+        <button id="inbox-process-button">Traiter maintenant</button>
+        <div id="inbox-result"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
