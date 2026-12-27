@@ -1,4 +1,4 @@
-from app.discovery import suggest_fields
+from app.discovery import suggest_fields, suggest_keywords
 from app.extraction import extract_fields
 from app.models import FieldConfig
 
@@ -33,6 +33,23 @@ def test_suggest_fields_occurrences_across_samples():
 
 def test_suggest_fields_empty():
     assert suggest_fields(["Aucun contenu pertinent"]) == []
+
+
+def test_suggest_keywords():
+    texts = [
+        "Facture n° FA-2025-001\nTotal TTC : 100 €",
+        "Facture n° FA-2025-002\nMontant total TTC",
+    ]
+    suggestions = suggest_keywords(texts)
+    keys = {s.keyword for s in suggestions}
+    assert "facture" in keys
+    facture = next(s for s in suggestions if s.keyword == "facture")
+    assert facture.occurrences == 2
+    assert facture.total_samples == 2
+
+
+def test_suggest_keywords_empty():
+    assert suggest_keywords(["le la les de et"]) == []
 
 
 def test_extract_with_custom_field_config():

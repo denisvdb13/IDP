@@ -44,7 +44,7 @@ class FieldConfig(BaseModel):
 class DocumentType(BaseModel):
     id: str
     name: str
-    description: str = ""
+    prompt: str = ""
     keywords: list[str] = []
     fields: list[FieldConfig] = []
     created_at: str
@@ -54,7 +54,7 @@ class DocumentType(BaseModel):
 class TypeRequest(BaseModel):
     id: str | None = None
     name: str
-    description: str = ""
+    prompt: str = ""
     keywords: list[str] = []
     fields: list[FieldConfig] = []
 
@@ -68,8 +68,15 @@ class FieldSuggestion(BaseModel):
     total_samples: int
 
 
+class KeywordSuggestion(BaseModel):
+    keyword: str
+    occurrences: int
+    total_samples: int
+
+
 class SuggestRequest(BaseModel):
     document_ids: list[str] = []
+    with_classification: bool = False
 
 
 class TestExtractionRequest(BaseModel):

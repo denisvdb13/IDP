@@ -9,7 +9,9 @@ const state = {
 
 let editor = null;
 let suggestions = [];
+let keywordSuggestions = [];
 let sampleSelection = new Set();
+let suggestWithKeywords = false;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -19,6 +21,10 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function api(path, options) {
   const response = await fetch(path, options);
   if (!response.ok) {
@@ -26,6 +32,10 @@ async function api(path, options) {
     throw new Error(`Erreur API ${response.status} : ${detail}`);
   }
   return response.json();
+}
+
+function $(id) {
+  return document.getElementById(id);
 }
 
 function typeName(typeId) {
@@ -56,10 +66,6 @@ async function loadData() {
   }
   if (!$("tab-types").hidden) renderEditor();
   if (!$("tab-inbox").hidden) renderInbox();
-}
-
-function $(id) {
-  return document.getElementById(id);
 }
 
 function switchTab(name) {
@@ -124,6 +130,19 @@ function renderList() {
   });
 }
 
+function highlightText(text, value) {
+  const content = text.slice(0, 8000);
+  if (!value) return escapeHtml(content);
+  const parts = content.split(new RegExp(`(${escapeRegExp(value)})`, "gi"));
+  return parts
+    .map((part) =>
+      part.toLowerCase() === value.toLowerCase()
+        ? `<mark>${escapeHtml(part)}</mark>`
+        : escapeHtml(part)
+    )
+    .join("");
+}
+
 function renderDetail(docId) {
   const card = $("detail-card");
   const doc = state.documents.find((d) => d.id === docId);
@@ -151,22 +170,39 @@ function renderDetail(docId) {
     <p><span class="badge">${doc.kind}</span> <span class="badge">${escapeHtml(typeName(doc.classification))}</span>
     ${(doc.matched_keywords || []).map((k) => `<span class="keyword">${escapeHtml(k)}</span>`).join(" ")}</p>
     ${meta.join("")}
-    <h3>Champs extraits${docType ? ` — type ${escapeHtml(docType.name)}` : ""}</h3>
-    ${keys.length ? `<div class="fields">${keys.map((key) => `
-      <label class="field"><span>${escapeHtml(labels[key] || key)}</span>
-      <input data-field="${escapeHtml(key)}" value="${escapeHtml(fields[key] || "")}"></label>`).join("")}</div>`
-      : '<p class="hint">Aucun champ configuré pour ce type. Configurez le type de document dans l\'onglet « Types de documents ».</p>'}
-    <div class="actions">
-      <button id="reextract-button">Relancer l'extraction</button>
-      <button id="validate-button" class="primary">Valider</button>
-      <button id="reject-button" class="danger">Rejeter</button>
+    <div class="validation-grid">
+      <div class="fields-panel">
+        <h3>Champs extraits${docType ? ` — ${escapeHtml(docType.name)}` : ""}</h3>
+        <p class="hint">Sélectionnez un champ pour le surligner dans le document.</p>
+        ${keys.length ? keys.map((key) => `
+          <label class="field"><span>${escapeHtml(labels[key] || key)}</span>
+          <input data-field="${escapeHtml(key)}" value="${escapeHtml(fields[key] || "")}"></label>`).join("")
+          : '<p class="hint">Aucun champ configuré pour ce type. Configurez le type dans l\'onglet « Types de documents ».</p>'}
+        <div class="actions">
+          <button id="reextract-button">Relancer l'extraction</button>
+          <button id="validate-button" class="primary">Valider</button>
+          <button id="reject-button" class="danger">Rejeter</button>
+        </div>
+      </div>
+      <div class="doc-panel">
+        <h3>Document</h3>
+        <pre id="doc-preview"></pre>
+      </div>
     </div>
-    <details><summary>Texte extrait</summary><pre>${escapeHtml(doc.text.slice(0, 4000))}</pre></details>
   `;
 
   $("reextract-button").addEventListener("click", () => runExtraction(doc.id));
   $("validate-button").addEventListener("click", () => decide(doc.id, "validated"));
   $("reject-button").addEventListener("click", () => decide(doc.id, "rejected"));
+  const preview = $("doc-preview");
+  preview.innerHTML = highlightText(doc.text, "");
+  card.querySelectorAll("input[data-field]").forEach((input) => {
+    const update = () => {
+      preview.innerHTML = highlightText(doc.text, input.value);
+    };
+    input.addEventListener("focus", update);
+    input.addEventListener("input", update);
+  });
 }
 
 function currentFields() {
@@ -223,26 +259,23 @@ function renderTypesList() {
   });
 }
 
-function selectType(typeId) {
-  state.selectedTypeId = typeId;
-  const found = state.types.find((t) => t.id === typeId);
-  editor = found ? JSON.parse(JSON.stringify(found)) : null;
+function resetEditorDraft(type) {
+  state.selectedTypeId = type ? type.id : null;
+  editor = type ? JSON.parse(JSON.stringify(type)) : { id: null, name: "", prompt: "", keywords: [], fields: [] };
   editor.dirty = false;
   suggestions = [];
+  keywordSuggestions = [];
   sampleSelection = new Set();
+  suggestWithKeywords = false;
   renderTypesList();
   renderEditor();
 }
 
-$("new-type-button").addEventListener("click", () => {
-  state.selectedTypeId = null;
-  editor = { id: null, name: "", description: "", keywords: [], fields: [] };
-  editor.dirty = false;
-  suggestions = [];
-  sampleSelection = new Set();
-  renderTypesList();
-  renderEditor();
-});
+function selectType(typeId) {
+  resetEditorDraft(state.types.find((t) => t.id === typeId));
+}
+
+$("new-type-button").addEventListener("click", () => resetEditorDraft(null));
 
 function renderEditor() {
   const card = $("type-editor");
@@ -250,38 +283,47 @@ function renderEditor() {
     card.innerHTML = "<h2>Configuration</h2><p class=\"hint\">Sélectionnez un type dans la liste ou créez-en un nouveau.</p>";
     return;
   }
-  const keywordsValue = (editor.keywords || []).join(", ");
   card.innerHTML = `
-    <h2>${editor.id ? `Type : ${escapeHtml(editor.name)}` : "Nouveau type de document"}</h2>
+    <h2>${editor.id ? `Type : ${escapeHtml(editor.name)}` : "Nouveau use case"}</h2>
+
+    <h3>1. Décrire le use case</h3>
     <div class="form-grid">
       <label class="field"><span>Nom</span><input id="edit-name" value="${escapeHtml(editor.name)}"></label>
-      <label class="field"><span>Description</span><input id="edit-description" value="${escapeHtml(editor.description)}"></label>
-      <label class="field"><span>Mots-clés de classification (séparés par des virgules)</span><input id="edit-keywords" value="${escapeHtml(keywordsValue)}"></label>
+      <label class="field"><span>Mots-clés de classification (séparés par des virgules)</span><input id="edit-keywords" value="${escapeHtml((editor.keywords || []).join(", "))}"></label>
     </div>
+    <label class="field field-full"><span>Prompt — décrivez le use case</span>
+      <textarea id="edit-prompt" rows="3" placeholder="Ex. Factures fournisseurs : extraire le numéro de facture, la date, le montant total TTC et l'email de contact.">${escapeHtml(editor.prompt)}</textarea>
+    </label>
 
-    <h3>1. Documents sources (pour la suggestion et les tests)</h3>
-    <p class="hint">Cochez des documents représentatifs de ce type. Si aucune case n'est cochée, tous les documents sont utilisés.</p>
+    <h3>2. Charger des documents types</h3>
+    <p class="hint">Cochez un ou plusieurs documents représentatifs de ce use case. Si aucune case n'est cochée, tous les documents sont utilisés.</p>
     <div class="sample-list">
       ${state.documents.length ? state.documents.map((doc) => `
         <label class="sample"><input type="checkbox" data-sample="${doc.id}" ${sampleSelection.has(doc.id) ? "checked" : ""}>
         ${escapeHtml(doc.filename)} <span class="hint">(${escapeHtml(typeName(doc.classification))})</span></label>`).join("")
         : '<p class="hint">Aucun document importé pour le moment.</p>'}
     </div>
-    <button id="suggest-button">Suggérer les champs automatiquement</button>
+    <div class="upload-row">
+      <button id="suggest-button">Suggérer les champs et la classification</button>
+      <label class="sample"><input type="checkbox" id="suggest-keywords" ${suggestWithKeywords ? "checked" : ""}> incluant les mots-clés</label>
+    </div>
 
-    <h3>2. Champs suggérés — à accepter ou refuser</h3>
+    <h3>3. Suggestions — à accepter ou refuser</h3>
+    <h4>Champs à extraire</h4>
     <div id="suggestions">${renderSuggestions()}</div>
+    <h4>Mots-clés de classification</h4>
+    <div id="keyword-suggestions">${renderKeywordSuggestions()}</div>
 
-    <h3>3. Champs retenus pour l'extraction</h3>
+    <h3>4. Champs retenus pour l'extraction</h3>
     <div id="editor-fields">${renderEditorFields()}</div>
     <div class="form-grid">
       <label class="field"><span>Clé (ex. montant_total)</span><input id="new-field-key"></label>
       <label class="field"><span>Label</span><input id="new-field-label"></label>
-      <label class="field"><span>Pattern regex (optionnel)</span><input id="new-field-pattern"></label>
+      <label class="field field-full"><span>Pattern regex (optionnel)</span><input id="new-field-pattern"></label>
     </div>
     <button id="add-field-button">Ajouter ce champ</button>
 
-    <h3>4. Test sur un document</h3>
+    <h3>5. Test sur un document</h3>
     <div class="upload-row">
       <select id="test-doc-select">
         ${state.documents.map((doc) => `<option value="${doc.id}">${escapeHtml(doc.filename)}</option>`).join("")}
@@ -291,18 +333,19 @@ function renderEditor() {
     <div id="test-result"></div>
 
     <div class="actions">
-      <button id="save-type-button" class="primary">Enregistrer le type</button>
+      <button id="save-type-button" class="primary">Enregistrer le use case</button>
       ${editor.id ? '<button id="delete-type-button" class="danger">Supprimer</button>' : ""}
     </div>
     <div id="editor-message"></div>
   `;
 
   $("edit-name").addEventListener("input", (e) => { editor.name = e.target.value; editor.dirty = true; });
-  $("edit-description").addEventListener("input", (e) => { editor.description = e.target.value; editor.dirty = true; });
+  $("edit-prompt").addEventListener("input", (e) => { editor.prompt = e.target.value; editor.dirty = true; });
   $("edit-keywords").addEventListener("input", (e) => {
     editor.keywords = e.target.value.split(",").map((k) => k.trim()).filter(Boolean);
     editor.dirty = true;
   });
+  $("suggest-keywords").addEventListener("change", (e) => { suggestWithKeywords = e.target.checked; });
   card.querySelectorAll("input[data-sample]").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) sampleSelection.add(checkbox.dataset.sample);
@@ -316,10 +359,11 @@ function renderEditor() {
   if (editor.id) $("delete-type-button").addEventListener("click", deleteType);
   bindFieldRows();
   bindSuggestionButtons();
+  bindKeywordButtons();
 }
 
 function renderSuggestions() {
-  if (!suggestions.length) return '<p class="hint">Aucune suggestion. Lancez la suggestion automatique ou ajoutez des champs manuellement.</p>';
+  if (!suggestions.length) return '<p class="hint">Aucune suggestion de champ. Lancez la suggestion automatique ou ajoutez des champs manuellement.</p>';
   return suggestions.map((s, i) => `
     <div class="suggestion">
       <div>
@@ -330,6 +374,22 @@ function renderSuggestions() {
       <div class="actions">
         <button class="primary" data-accept="${i}">Accepter</button>
         <button class="danger" data-refuse="${i}">Refuser</button>
+      </div>
+    </div>`).join("");
+}
+
+function renderKeywordSuggestions() {
+  if (!keywordSuggestions.length) {
+    return suggestWithKeywords
+      ? '<p class="hint">Aucun mot-clé suggéré.</p>'
+      : '<p class="hint">Cochez « incluant les mots-clés » avant de lancer la suggestion pour obtenir des propositions de classification.</p>';
+  }
+  return keywordSuggestions.map((k, i) => `
+    <div class="suggestion">
+      <div><strong>${escapeHtml(k.keyword)}</strong> <span class="hint">${k.occurrences}/${k.total_samples} document(s)</span></div>
+      <div class="actions">
+        <button class="primary" data-accept-kw="${i}">Accepter</button>
+        <button class="danger" data-refuse-kw="${i}">Refuser</button>
       </div>
     </div>`).join("");
 }
@@ -347,6 +407,26 @@ function bindSuggestionButtons() {
   document.querySelectorAll("[data-refuse]").forEach((button) => {
     button.addEventListener("click", () => {
       suggestions.splice(Number(button.dataset.refuse), 1);
+      renderEditor();
+    });
+  });
+}
+
+function bindKeywordButtons() {
+  document.querySelectorAll("[data-accept-kw]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const suggestion = keywordSuggestions[Number(button.dataset.acceptKw)];
+      if (!editor.keywords.includes(suggestion.keyword)) {
+        editor.keywords.push(suggestion.keyword);
+      }
+      keywordSuggestions.splice(Number(button.dataset.acceptKw), 1);
+      editor.dirty = true;
+      renderEditor();
+    });
+  });
+  document.querySelectorAll("[data-refuse-kw]").forEach((button) => {
+    button.addEventListener("click", () => {
+      keywordSuggestions.splice(Number(button.dataset.refuseKw), 1);
       renderEditor();
     });
   });
@@ -380,14 +460,17 @@ function bindFieldRows() {
 }
 
 async function suggestFields() {
-  const message = $("editor-message");
   try {
     const result = await api("/api/document-types/suggest-fields", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ document_ids: [...sampleSelection] }),
+      body: JSON.stringify({
+        document_ids: [...sampleSelection],
+        with_classification: suggestWithKeywords,
+      }),
     });
     suggestions = result.suggestions;
+    keywordSuggestions = result.keyword_suggestions || [];
     renderEditor();
   } catch (err) {
     $("editor-message").innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
@@ -426,7 +509,7 @@ async function saveType() {
   const payload = {
     id: editor.id,
     name: editor.name,
-    description: editor.description,
+    prompt: editor.prompt,
     keywords: editor.keywords,
     fields: editor.fields,
   };
@@ -435,16 +518,15 @@ async function saveType() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  state.selectedTypeId = saved.id;
   await loadData();
   selectType(saved.id);
-  $("editor-message").innerHTML = '<p class="hint">Type enregistré.</p>';
+  $("editor-message").innerHTML = '<p class="hint">Use case enregistré.</p>';
 }
 
 async function deleteType() {
   await api(`/api/document-types/${editor.id}`, { method: "DELETE" });
-  state.selectedTypeId = null;
   editor = null;
+  state.selectedTypeId = null;
   await loadData();
   renderEditor();
 }

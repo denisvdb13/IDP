@@ -45,12 +45,15 @@ Déposez simplement vos fichiers dans le dossier `data/inbox/` (onglet « Dépô
 
 ## Types de documents et suggestion de champs
 
-Dans l'onglet **Types de documents** :
+Dans l'onglet **Types de documents**, la création d'un use case suit 5 étapes :
 
-1. Créez ou sélectionnez un type (nom, description, mots-clés de classification).
-2. Cochez des **documents sources** représentatifs de ce type.
-3. Cliquez **« Suggérer les champs automatiquement »** : l'outil détecte les champs candidats (numéro, date, montants, email, téléphone, IBAN, SIRET, référence commande...) avec des exemples et le nombre de documents où ils apparaissent.
-4. **Acceptez ou refusez chaque champ suggéré**, ajoutez des champs manquants manuellement (clé, label, regex optionnelle), et **testez l'extraction** sur un document avant d'enregistrer.
+1. **Décrire le use case** : nom, prompt (description libre du use case, réutilisable pour un futur branchement LLM) et mots-clés de classification.
+2. **Charger des documents types** : cochez un ou plusieurs documents représentatifs.
+3. **Suggestions automatiques** : l'outil détecte les **champs candidats** (numéro, date, montants, email, téléphone, IBAN, SIRET, référence commande...) avec exemples et fréquence, et optionnellement les **mots-clés de classification** (case « incluant les mots-clés »).
+4. **Validation humaine** : acceptez ou refusez chaque champ et chaque mot-clé suggéré, ajoutez des champs ou mots-clés manquants manuellement.
+5. **Test** : testez l'extraction sur un document avant d'enregistrer le use case.
+
+L'onglet **Validation** s'inspire de la Validation Station d'UiPath Document Understanding : les champs extraits sont à gauche, le document à droite, et la sélection d'un champ **surligne sa valeur dans le document**.
 
 Les types par défaut : Facture fournisseur, Commande, Relevé de compte, RH.
 
@@ -74,7 +77,7 @@ python3 -m pytest tests -q
 | GET | `/api/stats` | Statistiques |
 | GET/POST | `/api/document-types` | Lister / créer des types de documents |
 | GET/PUT/DELETE | `/api/document-types/{id}` | Détail / modifier / supprimer un type |
-| POST | `/api/document-types/suggest-fields` | Suggérer des champs à partir de documents sources |
+| POST | `/api/document-types/suggest-fields` | Suggérer des champs (et optionnellement des mots-clés avec `with_classification=true`) à partir de documents sources |
 | POST | `/api/document-types/test-extraction` | Tester une configuration d'extraction sans la sauvegarder |
 | GET | `/api/inbox/status` | État de l'inbox (dossier, fichiers) |
 | POST | `/api/inbox/process` | Forcer le traitement de l'inbox |

@@ -16,7 +16,7 @@ def default_types() -> list[DocumentType]:
         {
             "id": "facture",
             "name": "Facture fournisseur",
-            "description": "Factures reçues de nos fournisseurs",
+            "prompt": "Factures reçues de nos fournisseurs : extraire le numéro de facture, la date, le montant total TTC, la devise et l'email de contact.",
             "keywords": [
                 "facture",
                 "invoice",
@@ -32,7 +32,7 @@ def default_types() -> list[DocumentType]:
         {
             "id": "commande",
             "name": "Commande",
-            "description": "Bons de commande et confirmations de commande",
+            "prompt": "Bons de commande et confirmations de commande : extraire la référence de commande, la date, le montant total et l'email.",
             "keywords": [
                 "commande",
                 "bon de commande",
@@ -46,14 +46,14 @@ def default_types() -> list[DocumentType]:
         {
             "id": "releve",
             "name": "Relevé de compte",
-            "description": "Relevés bancaires et extraits de compte",
+            "prompt": "Relevés bancaires et extraits de compte : extraire la date et l'email de contact.",
             "keywords": ["relevé", "releve", "statement", "solde", "extrait de compte"],
             "fields": _fields("date", "email"),
         },
         {
             "id": "rh",
             "name": "RH",
-            "description": "Documents resources humaines : paie, contrats, candidatures",
+            "prompt": "Documents resources humaines : bulletins de paie, contrats, candidatures. Extraire la date et l'email.",
             "keywords": ["bulletin de paie", "contrat", "candidature", "cv", "paie"],
             "fields": _fields("date", "email"),
         },

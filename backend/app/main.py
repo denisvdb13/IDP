@@ -132,11 +132,18 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
             raise HTTPException(
                 status_code=422, detail="Aucun document source pour la suggestion"
             )
+        texts = [doc.text for doc in documents]
         return {
             "suggestions": [
                 suggestion.model_dump()
-                for suggestion in discovery.suggest_fields(
-                    [doc.text for doc in documents]
+                for suggestion in discovery.suggest_fields(texts)
+            ],
+            "keyword_suggestions": [
+                suggestion.model_dump()
+                for suggestion in (
+                    discovery.suggest_keywords(texts)
+                    if request.with_classification
+                    else []
                 )
             ],
             "total_samples": len(documents),
@@ -162,7 +169,7 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
         doc_type = DocumentType(
             id=type_id,
             name=request.name,
-            description=request.description,
+            prompt=request.prompt,
             keywords=request.keywords,
             fields=request.fields,
             created_at=existing.created_at if existing else utcnow(),

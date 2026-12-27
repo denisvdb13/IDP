@@ -41,6 +41,7 @@ def test_create_update_delete_type(client):
         "/api/document-types",
         json={
             "name": "Bon de livraison",
+            "prompt": "Bons de livraison : extraire le numéro de suivi.",
             "keywords": ["bon de livraison"],
             "fields": [{"key": "tracking", "label": "N° de suivi", "pattern": r"Track:\s*([A-Z0-9]+)"}],
         },
@@ -48,6 +49,7 @@ def test_create_update_delete_type(client):
     assert response.status_code == 200
     created = response.json()
     assert created["id"] == "bon-de-livraison"
+    assert created["prompt"] == "Bons de livraison : extraire le numéro de suivi."
 
     response = client.put(
         "/api/document-types/bon-de-livraison",
@@ -72,6 +74,15 @@ def test_suggest_fields_endpoint(client):
     assert result["total_samples"] == 1
     keys = {s["key"] for s in result["suggestions"]}
     assert {"numero", "date", "montant_total", "email"} <= keys
+    assert result["keyword_suggestions"] == []
+
+    response = client.post(
+        "/api/document-types/suggest-fields",
+        json={"document_ids": [doc["id"]], "with_classification": True},
+    )
+    assert response.status_code == 200
+    keyword_keys = {s["keyword"] for s in response.json()["keyword_suggestions"]}
+    assert "facture" in keyword_keys
 
     assert (
         client.post("/api/document-types/suggest-fields", json={"document_ids": []}).status_code
