@@ -51,7 +51,8 @@ Dans l'onglet **Types de documents**, la création d'un use case suit 5 étapes 
 2. **Charger des documents types** : cochez un ou plusieurs documents représentatifs.
 3. **Suggestions automatiques** : l'outil détecte les **champs candidats** (numéro, date, montants, email, téléphone, IBAN, SIRET, référence commande...) avec exemples et fréquence, et optionnellement les **mots-clés de classification** (case « incluant les mots-clés »).
 4. **Validation humaine** : acceptez ou refusez chaque champ et chaque mot-clé suggéré, ajoutez des champs ou mots-clés manquants manuellement.
-5. **Test** : testez l'extraction sur un document avant d'enregistrer le use case.
+5. **Actions après validation** : configurez des actions exécutées automatiquement quand un document de ce use case est **validé** — export dossier en **JSON ou CSV** dans `data/exports/<type>/` (un fichier par document, réécrit à chaque validation). Chaque exécution est tracée dans le **journal des actions** visible dans l'onglet Validation.
+6. **Test** : testez l'extraction sur un document avant d'enregistrer le use case.
 
 L'onglet **Validation** s'inspire de la Validation Station d'UiPath Document Understanding :
 
@@ -83,6 +84,7 @@ python3 -m pytest tests -q
 | GET/PUT/DELETE | `/api/document-types/{id}` | Détail / modifier / supprimer un type |
 | POST | `/api/document-types/suggest-fields` | Suggérer des champs (et optionnellement des mots-clés avec `with_classification=true`) à partir de documents sources |
 | POST | `/api/document-types/test-extraction` | Tester une configuration d'extraction sans la sauvegarder |
+| GET | `/api/actions` | Journal des actions exécutées (filtrable par `?document_id=`) |
 | GET | `/api/inbox/status` | État de l'inbox (dossier, fichiers) |
 | POST | `/api/inbox/process` | Forcer le traitement de l'inbox |
 
@@ -93,6 +95,7 @@ python3 -m pytest tests -q
 - [x] Types de documents configurables avec suggestion et validation des champs
 - [x] Inbox surveillée avec routage automatique par type
 - [x] Validation avancée : confiance heuristique par champ, surlignage et remplissage par sélection de texte
+- [x] Règles métier & actions : export dossier JSON/CSV déclenché à la validation, avec journal d'exécution
 - [ ] Brancher un LLM pour la classification et l'extraction (clé API via `.env`)
 - [ ] Connexion à une boîte mail (IMAP)
 - [ ] Export des données validées vers un système tiers

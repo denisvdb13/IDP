@@ -198,6 +198,8 @@ function renderDetail(docId) {
         <pre id="doc-preview"></pre>
       </div>
     </div>
+    <h3>Journal des actions</h3>
+    <div id="actions-log"><p class="hint">Chargement…</p></div>
   `;
 
   $("reextract-button").addEventListener("click", () => runExtraction(doc.id));
@@ -234,6 +236,33 @@ function renderDetail(docId) {
     input.value = selection;
     input.dispatchEvent(new Event("input"));
   });
+  loadActionsLog(doc.id);
+}
+
+async function loadActionsLog(docId) {
+  try {
+    const entries = await api(`/api/actions?document_id=${docId}`);
+    if (state.selectedDocId !== docId) return;
+    const container = $("actions-log");
+    if (!container) return;
+    if (!entries.length) {
+      container.innerHTML = '<p class="hint">Aucune action exécutée. Configurez des actions dans l\'onglet « Types de documents ».</p>';
+      return;
+    }
+    container.innerHTML = entries
+      .map((entry) => `
+        <div class="suggestion">
+          <div>
+            <strong>${entry.action_type === "export_folder" ? "Export dossier" : escapeHtml(entry.action_type)}</strong>
+            <div class="hint">${escapeHtml(entry.detail)} — ${escapeHtml(entry.executed_at)}</div>
+          </div>
+          <span class="badge status-${entry.status === "success" ? "validated" : "rejected"}">${entry.status === "success" ? "succès" : "erreur"}</span>
+        </div>`)
+      .join("");
+  } catch (err) {
+    const container = $("actions-log");
+    if (container) container.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+  }
 }
 
 function currentFields() {
@@ -293,6 +322,7 @@ function renderTypesList() {
 function resetEditorDraft(type) {
   state.selectedTypeId = type ? type.id : null;
   editor = type ? JSON.parse(JSON.stringify(type)) : { id: null, name: "", prompt: "", keywords: [], fields: [] };
+  editor.actions = editor.actions || [];
   editor.dirty = false;
   suggestions = [];
   keywordSuggestions = [];
@@ -354,7 +384,12 @@ function renderEditor() {
     </div>
     <button id="add-field-button">Ajouter ce champ</button>
 
-    <h3>5. Test sur un document</h3>
+    <h3>5. Actions après validation</h3>
+    <p class="hint">Ces actions sont exécutées quand un document de ce use case est validé (export dans data/exports/&lt;type&gt;/).</p>
+    <div id="editor-actions">${renderEditorActions()}</div>
+    <button id="add-action-button">Ajouter une action d'export</button>
+
+    <h3>6. Test sur un document</h3>
     <div class="upload-row">
       <select id="test-doc-select">
         ${state.documents.map((doc) => `<option value="${doc.id}">${escapeHtml(doc.filename)}</option>`).join("")}
@@ -385,12 +420,50 @@ function renderEditor() {
   });
   $("suggest-button").addEventListener("click", suggestFields);
   $("add-field-button").addEventListener("click", addManualField);
+  $("add-action-button").addEventListener("click", addAction);
   $("test-extraction-button").addEventListener("click", testExtraction);
   $("save-type-button").addEventListener("click", saveType);
   if (editor.id) $("delete-type-button").addEventListener("click", deleteType);
   bindFieldRows();
+  bindActionRows();
   bindSuggestionButtons();
   bindKeywordButtons();
+}
+
+function renderEditorActions() {
+  if (!editor.actions.length) return '<p class="hint">Aucune action configurée.</p>';
+  return editor.actions.map((action, i) => `
+    <div class="field-row">
+      <span class="badge">Export dossier</span>
+      <select data-action-index="${i}" data-prop="format">
+        <option value="json" ${action.format === "json" ? "selected" : ""}>JSON</option>
+        <option value="csv" ${action.format === "csv" ? "selected" : ""}>CSV</option>
+      </select>
+      <span class="hint">data/exports/${escapeHtml(editor.id || "&lt;nouveau&gt;")}/</span>
+      <button data-delete-action="${i}" class="danger">×</button>
+    </div>`).join("");
+}
+
+function bindActionRows() {
+  document.querySelectorAll("#editor-actions select[data-action-index]").forEach((select) => {
+    select.addEventListener("change", () => {
+      editor.actions[Number(select.dataset.actionIndex)][select.dataset.prop] = select.value;
+      editor.dirty = true;
+    });
+  });
+  document.querySelectorAll("[data-delete-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      editor.actions.splice(Number(button.dataset.deleteAction), 1);
+      editor.dirty = true;
+      renderEditor();
+    });
+  });
+}
+
+function addAction() {
+  editor.actions.push({ type: "export_folder", format: "json" });
+  editor.dirty = true;
+  renderEditor();
 }
 
 function renderSuggestions() {
@@ -543,6 +616,7 @@ async function saveType() {
     prompt: editor.prompt,
     keywords: editor.keywords,
     fields: editor.fields,
+    actions: editor.actions,
   };
   const saved = await api(editor.id ? `/api/document-types/${editor.id}` : "/api/document-types", {
     method: editor.id ? "PUT" : "POST",

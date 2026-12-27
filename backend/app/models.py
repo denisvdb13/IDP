@@ -42,12 +42,27 @@ class FieldConfig(BaseModel):
     pattern: str | None = None
 
 
+class ActionConfig(BaseModel):
+    type: str = "export_folder"
+    format: str = "json"
+
+
+class ActionLogEntry(BaseModel):
+    document_id: str
+    type_id: str
+    action_type: str
+    status: str
+    detail: str = ""
+    executed_at: str
+
+
 class DocumentType(BaseModel):
     id: str
     name: str
     prompt: str = ""
     keywords: list[str] = []
     fields: list[FieldConfig] = []
+    actions: list[ActionConfig] = []
     created_at: str
     updated_at: str
 
@@ -58,6 +73,7 @@ class TypeRequest(BaseModel):
     prompt: str = ""
     keywords: list[str] = []
     fields: list[FieldConfig] = []
+    actions: list[ActionConfig] = []
 
 
 class FieldSuggestion(BaseModel):

@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import discovery, extraction, ingestion
+from .actions import run_actions
 from .inbox import inbox_status, process_inbox
 from .models import (
     DocumentType,
@@ -105,7 +106,11 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
             updated_at=utcnow(),
         )
         storage.save_extraction(result)
-        return result.model_dump()
+        actions_results = []
+        if request.decision == "validated":
+            doc = storage.get_document(doc_id)
+            actions_results = run_actions(storage, doc, result)
+        return {**result.model_dump(), "actions": actions_results}
 
     @app.get("/api/stats")
     def get_stats():
@@ -173,6 +178,7 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
             prompt=request.prompt,
             keywords=request.keywords,
             fields=request.fields,
+            actions=request.actions,
             created_at=existing.created_at if existing else utcnow(),
             updated_at=utcnow(),
         )
@@ -198,6 +204,10 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
         if not storage.delete_type(type_id):
             raise HTTPException(status_code=404, detail="Type de document introuvable")
         return {"deleted": type_id}
+
+    @app.get("/api/actions")
+    def list_actions(document_id: str | None = None):
+        return [entry.model_dump() for entry in storage.list_action_logs(document_id)]
 
     @app.get("/api/inbox/status")
     def get_inbox_status():

@@ -3,7 +3,7 @@ import threading
 from pathlib import Path
 
 from .default_types import default_types
-from .models import DocumentItem, DocumentType, Extraction
+from .models import ActionLogEntry, DocumentItem, DocumentType, Extraction
 
 
 class Storage:
@@ -26,12 +26,20 @@ class Storage:
             for doc_type in default_types():
                 self._types[doc_type.id] = doc_type
             self._dump(types_file, self._types)
+        self._action_logs: list[ActionLogEntry] = self._load_list(
+            self.data_dir / "actions_log.json", ActionLogEntry
+        )
 
     def _load(self, path: Path, model: type) -> dict:
         if not path.exists():
             return {}
         raw = json.loads(path.read_text(encoding="utf-8"))
         return {key: model.model_validate(value) for key, value in raw.items()}
+
+    def _load_list(self, path: Path, model: type) -> list:
+        if not path.exists():
+            return []
+        return [model.model_validate(value) for value in json.loads(path.read_text(encoding="utf-8"))]
 
     def _dump(self, path: Path, items: dict) -> None:
         data = {key: value.model_dump() for key, value in items.items()}
@@ -84,3 +92,16 @@ class Storage:
             del self._types[type_id]
             self._dump(self.data_dir / "document_types.json", self._types)
             return True
+
+    def add_action_log(self, entry: ActionLogEntry) -> None:
+        with self._lock:
+            self._action_logs.append(entry)
+            data = [item.model_dump() for item in self._action_logs]
+            (self.data_dir / "actions_log.json").write_text(
+                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+
+    def list_action_logs(self, document_id: str | None = None) -> list[ActionLogEntry]:
+        if document_id:
+            return [entry for entry in self._action_logs if entry.document_id == document_id]
+        return list(self._action_logs)
