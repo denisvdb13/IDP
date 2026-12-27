@@ -6,3 +6,5 @@ __pycache__/
 dist/
 coverage/
 .DS_Store
+data/
+.pytest_cache/

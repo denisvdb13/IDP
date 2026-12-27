@@ -6,29 +6,51 @@ Outil de traitement intelligent de documents, inspiré de Paperbox et d'UiPath D
 
 Automatiser le traitement de documents (factures, formulaires, etc.), parfois reçus en pièce jointe d'emails :
 
-1. **Ingestion** : récupérer les emails et leurs pièces jointes (fichiers `.eml`, dossier de documents).
-2. **Classification** : classer les emails / documents par type (facture fournisseur, commande, etc.).
-3. **Extraction** : extraire les données clés des documents par IA (numéro, date, montant, tiers, TVA...).
+1. **Ingestion** : récupérer les emails et leurs pièces jointes (fichiers `.eml`, documents `.pdf`, `.txt`...).
+2. **Classification** : classer les emails / documents par type (facture, commande, relevé, RH...).
+3. **Extraction** : extraire les données clés (numéro, date, montant total, devise, email).
 4. **Validation** : soumettre l'extraction à une relecture humaine avant validation finale (Human-in-the-Loop).
 
-## Fonctionnalités cibles
+## Stack technique
 
-- [ ] Ingestion des emails et pièces jointes
-- [ ] Classification automatique des emails / documents
-- [ ] Extraction de données structurées par IA
-- [ ] Interface de validation humaine (inspirée de `hitl-ui`)
-- [ ] Export / renvoi des données validées vers un système tiers
+- **Backend** : Python, FastAPI (`backend/`).
+- **Frontend** : HTML/CSS/JS vanilla, dans l'esprit de `hitl-ui` (`frontend/`).
+- **Stockage** : fichiers JSON locales (`data/`, non versionné).
 
-## Architecture cible
+## Démarrage
 
-- **Backend** : API d'ingestion, classification et extraction (appels à des modèles de LLM).
-- **Frontend** : interface web légère de validation, dans l'esprit de `hitl-ui` (HTML/CSS/JS vanilla).
-- **Stockage** : documents originaux + résultats d'extraction + statuts de validation.
+```bash
+pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --reload
+```
+
+Puis ouvrir http://localhost:8000 dans un navigateur.
+
+La variable d'environnement `IDP_DATA_DIR` permet de changer le dossier de stockage (défaut : `./data`).
+
+## Tests
+
+```bash
+pip install pytest
+python3 -m pytest tests -q
+```
+
+## API
+
+| Méthode | Route | Description |
+| --- | --- | --- |
+| POST | `/api/documents` | Importer un fichier (.eml, .pdf, .txt...) : classification + extraction automatiques |
+| GET | `/api/documents` | Liste des documents |
+| GET | `/api/documents/{id}` | Détail d'un document |
+| POST | `/api/documents/{id}/extract` | Relancer l'extraction |
+| GET | `/api/extractions` | Liste des extractions (filtrable par `?status=`) |
+| PUT | `/api/extractions/{id}` | Valider (`validated`) ou rejeter (`rejected`) avec les champs corrigés |
+| GET | `/api/stats` | Statistiques |
 
 ## Roadmap
 
 - [x] Initialisation du repository
-- [ ] Définition du stack technique et de l'API
-- [ ] MVP : ingestion de fichiers + extraction + validation
-- [ ] Connexion à une boîte mail
-- [ ] Export des données validées
+- [x] MVP : ingestion (.eml + pièces jointes, .pdf, .txt), classification par règles, extraction par expressions régulières, interface de validation
+- [ ] Brancher un LLM pour la classification et l'extraction (clé API via `.env`)
+- [ ] Connexion à une boîte mail (IMAP)
+- [ ] Export des données validées vers un système tiers
