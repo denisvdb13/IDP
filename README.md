@@ -6,15 +6,15 @@ Outil de traitement intelligent de documents, inspiré de Paperbox et d'UiPath D
 
 Automatiser le traitement de documents (factures, formulaires, etc.), parfois reçus en pièce jointe d'emails :
 
-1. **Ingestion** : récupérer les emails et leurs pièces jointes (fichiers `.eml`, documents `.pdf`, `.txt`...).
-2. **Classification** : classer les emails / documents par type (facture, commande, relevé, RH...).
-3. **Extraction** : extraire les données clés (numéro, date, montant total, devise, email).
-4. **Validation** : soumettre l'extraction à une relecture humaine avant validation finale (Human-in-the-Loop).
+1. **Ingestion** : récupérer les emails et leurs pièces jointes (fichiers `.eml`, documents `.pdf`, `.txt`...) par import manuel ou dépôt dans l'inbox.
+2. **Classification** : classer les documents selon des **types de documents configurables** (mots-clés par type).
+3. **Extraction** : extraire les champs définis par le type de document, avec **suggestion automatique des champs** à partir de documents sources.
+4. **Validation** : relecture humaine — accepter/refuser chaque champ suggéré, ajouter des champs manquants, puis valider ou rejeter l'extraction.
 
 ## Stack technique
 
 - **Backend** : Python, FastAPI (`backend/`).
-- **Frontend** : HTML/CSS/JS vanilla, dans l'esprit de `hitl-ui` (`frontend/`).
+- **Frontend** : HTML/CSS/JS vanilla (`frontend/`), 3 onglets : Validation, Types de documents, Dépôt (inbox).
 - **Stockage** : fichiers JSON locales (`data/`, non versionné).
 
 ## Démarrage
@@ -26,7 +26,33 @@ uvicorn backend.app.main:app --reload
 
 Puis ouvrir http://localhost:8000 dans un navigateur.
 
-La variable d'environnement `IDP_DATA_DIR` permet de changer le dossier de stockage (défaut : `./data`).
+Variables d'environnement :
+
+| Variable | Défaut | Description |
+| --- | --- | --- |
+| `IDP_DATA_DIR` | `./data` | Dossier de stockage (documents, types, extractions) |
+| `IDP_INBOX_DIR` | `<data>/inbox` | Dossier surveillé pour le dépôt manuel |
+| `IDP_INBOX_INTERVAL` | `5` | Intervalle de surveillance de l'inbox (secondes) |
+
+## Dépôt manuel de documents (inbox)
+
+Déposez simplement vos fichiers dans le dossier `data/inbox/` (onglet « Dépôt (inbox) » de l'interface pour voir le chemin) :
+
+- L'outil surveille le dossier et traite **automatiquement** chaque nouveau fichier.
+- Chaque document est **classifié** puis rattaché au **bon type de document (use case)** via les mots-clés — pas besoin de dossiers par use case.
+- Un fichier modifié est retraité. Les formats supportés : `.eml`, `.pdf`, `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`.
+- Bouton **« Traiter maintenant »** pour forcer un passage sans attendre l'intervalle.
+
+## Types de documents et suggestion de champs
+
+Dans l'onglet **Types de documents** :
+
+1. Créez ou sélectionnez un type (nom, description, mots-clés de classification).
+2. Cochez des **documents sources** représentatifs de ce type.
+3. Cliquez **« Suggérer les champs automatiquement »** : l'outil détecte les champs candidats (numéro, date, montants, email, téléphone, IBAN, SIRET, référence commande...) avec des exemples et le nombre de documents où ils apparaissent.
+4. **Acceptez ou refusez chaque champ suggéré**, ajoutez des champs manquants manuellement (clé, label, regex optionnelle), et **testez l'extraction** sur un document avant d'enregistrer.
+
+Les types par défaut : Facture fournisseur, Commande, Relevé de compte, RH.
 
 ## Tests
 
@@ -46,11 +72,20 @@ python3 -m pytest tests -q
 | GET | `/api/extractions` | Liste des extractions (filtrable par `?status=`) |
 | PUT | `/api/extractions/{id}` | Valider (`validated`) ou rejeter (`rejected`) avec les champs corrigés |
 | GET | `/api/stats` | Statistiques |
+| GET/POST | `/api/document-types` | Lister / créer des types de documents |
+| GET/PUT/DELETE | `/api/document-types/{id}` | Détail / modifier / supprimer un type |
+| POST | `/api/document-types/suggest-fields` | Suggérer des champs à partir de documents sources |
+| POST | `/api/document-types/test-extraction` | Tester une configuration d'extraction sans la sauvegarder |
+| GET | `/api/inbox/status` | État de l'inbox (dossier, fichiers) |
+| POST | `/api/inbox/process` | Forcer le traitement de l'inbox |
 
 ## Roadmap
 
 - [x] Initialisation du repository
-- [x] MVP : ingestion (.eml + pièces jointes, .pdf, .txt), classification par règles, extraction par expressions régulières, interface de validation
+- [x] MVP : ingestion (.eml + pièces jointes, .pdf, .txt), classification, extraction, validation humaine
+- [x] Types de documents configurables avec suggestion et validation des champs
+- [x] Inbox surveillée avec routage automatique par type
 - [ ] Brancher un LLM pour la classification et l'extraction (clé API via `.env`)
 - [ ] Connexion à une boîte mail (IMAP)
 - [ ] Export des données validées vers un système tiers
+- [ ] API d'ingestion pour l'automatisation (dépôt via API au lieu du dossier)

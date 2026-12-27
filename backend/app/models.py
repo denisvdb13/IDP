@@ -33,3 +33,45 @@ class Extraction(BaseModel):
 class ValidationRequest(BaseModel):
     fields: dict[str, str]
     decision: str
+
+
+class FieldConfig(BaseModel):
+    key: str
+    label: str
+    pattern: str | None = None
+
+
+class DocumentType(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    keywords: list[str] = []
+    fields: list[FieldConfig] = []
+    created_at: str
+    updated_at: str
+
+
+class TypeRequest(BaseModel):
+    id: str | None = None
+    name: str
+    description: str = ""
+    keywords: list[str] = []
+    fields: list[FieldConfig] = []
+
+
+class FieldSuggestion(BaseModel):
+    key: str
+    label: str
+    pattern: str
+    examples: list[str]
+    occurrences: int
+    total_samples: int
+
+
+class SuggestRequest(BaseModel):
+    document_ids: list[str] = []
+
+
+class TestExtractionRequest(BaseModel):
+    document_id: str
+    fields: list[FieldConfig] = []

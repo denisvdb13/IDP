@@ -2,7 +2,8 @@ import json
 import threading
 from pathlib import Path
 
-from .models import DocumentItem, Extraction
+from .default_types import default_types
+from .models import DocumentItem, DocumentType, Extraction
 
 
 class Storage:
@@ -17,6 +18,14 @@ class Storage:
         self._extractions: dict[str, Extraction] = self._load(
             self.data_dir / "extractions.json", Extraction
         )
+        types_file = self.data_dir / "document_types.json"
+        if types_file.exists():
+            self._types: dict[str, DocumentType] = self._load(types_file, DocumentType)
+        else:
+            self._types = {}
+            for doc_type in default_types():
+                self._types[doc_type.id] = doc_type
+            self._dump(types_file, self._types)
 
     def _load(self, path: Path, model: type) -> dict:
         if not path.exists():
@@ -56,3 +65,22 @@ class Storage:
 
     def list_extractions(self) -> list[Extraction]:
         return list(self._extractions.values())
+
+    def save_type(self, doc_type: DocumentType) -> None:
+        with self._lock:
+            self._types[doc_type.id] = doc_type
+            self._dump(self.data_dir / "document_types.json", self._types)
+
+    def get_type(self, type_id: str) -> DocumentType | None:
+        return self._types.get(type_id)
+
+    def list_types(self) -> list[DocumentType]:
+        return sorted(self._types.values(), key=lambda t: t.name)
+
+    def delete_type(self, type_id: str) -> bool:
+        with self._lock:
+            if type_id not in self._types:
+                return False
+            del self._types[type_id]
+            self._dump(self.data_dir / "document_types.json", self._types)
+            return True

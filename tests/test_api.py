@@ -8,7 +8,7 @@ INVOICE_TEXT = "Facture n° FA-2025-001\nDate : 15/01/2025\nTotal TTC : 1 250,50
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(str(tmp_path))
+    app = create_app(str(tmp_path), start_inbox=False)
     with TestClient(app) as test_client:
         yield test_client
 

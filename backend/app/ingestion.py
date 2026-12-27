@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime, timezone
 from email import policy
 from email.parser import BytesParser
 from io import BytesIO
@@ -10,12 +9,9 @@ from pypdf import PdfReader
 from . import classification, extraction
 from .models import Attachment, DocumentItem, Extraction
 from .storage import Storage
+from .utils import utcnow
 
 TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".xml", ".html", ".eml"}
-
-
-def utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def read_pdf_text(raw: bytes) -> str:
@@ -63,20 +59,27 @@ def parse_eml(raw: bytes) -> dict:
     }
 
 
+def extract_for_document(storage: Storage, doc: DocumentItem) -> Extraction:
+    doc_type = storage.get_type(doc.classification or "")
+    fields = extraction.extract_fields(
+        doc.text, doc_type.fields if doc_type else None
+    )
+    return Extraction(
+        document_id=doc.id,
+        fields=fields,
+        status="pending",
+        updated_at=utcnow(),
+    )
+
+
 def _process(storage: Storage, doc: DocumentItem) -> None:
-    label, matches = classification.classify(f"{doc.filename}\n{doc.text}")
-    doc.classification = label
+    type_id, matches = classification.classify(
+        f"{doc.filename}\n{doc.text}", storage.list_types()
+    )
+    doc.classification = type_id
     doc.matched_keywords = matches
     storage.add_document(doc)
-    fields = extraction.extract_fields(doc.text)
-    storage.save_extraction(
-        Extraction(
-            document_id=doc.id,
-            fields=fields,
-            status="pending",
-            updated_at=utcnow(),
-        )
-    )
+    storage.save_extraction(extract_for_document(storage, doc))
 
 
 def ingest_upload(filename: str, raw: bytes, storage: Storage) -> list[DocumentItem]:
