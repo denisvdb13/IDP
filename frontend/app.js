@@ -102,6 +102,12 @@ function statusBadge(extraction) {
   return `<span class="badge status-${extraction.status}">${labels[extraction.status] || extraction.status}</span>`;
 }
 
+function confidenceBadge(level) {
+  const labels = { high: "élevée", medium: "moyenne", low: "à vérifier" };
+  if (!labels[level]) return "";
+  return `<span class="confidence confidence-${level}">${labels[level]}</span>`;
+}
+
 function renderList() {
   const list = $("document-list");
   if (state.documents.length === 0) {
@@ -152,6 +158,7 @@ function renderDetail(docId) {
   }
   const extraction = state.extractions[doc.id];
   const fields = extraction ? extraction.fields : {};
+  const confidence = extraction ? extraction.confidence || {} : {};
   const docType = state.types.find((t) => t.id === doc.classification);
   const configured = docType ? docType.fields : [];
   const keys = [...new Set([...configured.map((f) => f.key), ...Object.keys(fields)])];
@@ -175,9 +182,11 @@ function renderDetail(docId) {
         <h3>Champs extraits${docType ? ` — ${escapeHtml(docType.name)}` : ""}</h3>
         <p class="hint">Sélectionnez un champ pour le surligner dans le document.</p>
         ${keys.length ? keys.map((key) => `
-          <label class="field"><span>${escapeHtml(labels[key] || key)}</span>
+          <label class="field"><span>${escapeHtml(labels[key] || key)} ${confidenceBadge(confidence[key])}</span>
           <input data-field="${escapeHtml(key)}" value="${escapeHtml(fields[key] || "")}"></label>`).join("")
           : '<p class="hint">Aucun champ configuré pour ce type. Configurez le type dans l\'onglet « Types de documents ».</p>'}
+        <button id="fill-selection-button" disabled>Remplir le champ actif avec la sélection</button>
+        <p class="hint">Sélectionnez du texte dans le document, puis cliquez pour remplir le champ actif.</p>
         <div class="actions">
           <button id="reextract-button">Relancer l'extraction</button>
           <button id="validate-button" class="primary">Valider</button>
@@ -194,14 +203,36 @@ function renderDetail(docId) {
   $("reextract-button").addEventListener("click", () => runExtraction(doc.id));
   $("validate-button").addEventListener("click", () => decide(doc.id, "validated"));
   $("reject-button").addEventListener("click", () => decide(doc.id, "rejected"));
+  let activeFieldKey = null;
   const preview = $("doc-preview");
   preview.innerHTML = highlightText(doc.text, "");
+  const fillButton = $("fill-selection-button");
   card.querySelectorAll("input[data-field]").forEach((input) => {
     const update = () => {
       preview.innerHTML = highlightText(doc.text, input.value);
     };
-    input.addEventListener("focus", update);
+    input.addEventListener("focus", () => {
+      activeFieldKey = input.dataset.field;
+      update();
+    });
     input.addEventListener("input", update);
+  });
+  const updateFillButton = () => {
+    const selection = window.getSelection();
+    const hasSelection =
+      selection &&
+      selection.toString().trim().length > 0 &&
+      preview.contains(selection.anchorNode);
+    fillButton.disabled = !hasSelection || !activeFieldKey;
+  };
+  preview.addEventListener("mouseup", updateFillButton);
+  preview.addEventListener("keyup", updateFillButton);
+  fillButton.addEventListener("click", () => {
+    const selection = window.getSelection().toString().trim();
+    const input = card.querySelector(`input[data-field="${activeFieldKey}"]`);
+    if (!input || !selection) return;
+    input.value = selection;
+    input.dispatchEvent(new Event("input"));
   });
 }
 

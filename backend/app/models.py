@@ -26,6 +26,7 @@ class DocumentItem(BaseModel):
 class Extraction(BaseModel):
     document_id: str
     fields: dict[str, str]
+    confidence: dict[str, str] = {}
     status: str
     updated_at: str
 

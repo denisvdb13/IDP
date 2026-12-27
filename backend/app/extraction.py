@@ -57,6 +57,16 @@ def find_value(text: str, pattern: str) -> str | None:
     return group
 
 
+def find_all_values(text: str, pattern: str) -> list[str]:
+    values: list[str] = []
+    for match in re.finditer(pattern, text):
+        group = match.group(1) if match.lastindex else match.group(0)
+        value = group.strip()
+        if value and value not in values:
+            values.append(value)
+    return values
+
+
 def default_configs() -> list[FieldConfig]:
     return [
         FieldConfig(key=key, label=detector["label"], pattern=detector["pattern"])
@@ -64,16 +74,27 @@ def default_configs() -> list[FieldConfig]:
     ]
 
 
-def extract_fields(text: str, fields: list[FieldConfig] | None = None) -> dict[str, str]:
+def extract_with_confidence(
+    text: str, fields: list[FieldConfig] | None = None
+) -> tuple[dict[str, str], dict[str, str]]:
     configs = fields if fields is not None else default_configs()
-    result: dict[str, str] = {}
+    extracted: dict[str, str] = {}
+    confidence: dict[str, str] = {}
     for config in configs:
         pattern = config.pattern
         if not pattern and config.key in DETECTORS:
             pattern = DETECTORS[config.key]["pattern"]
         if not pattern:
             continue
-        value = find_value(text, pattern)
-        if value:
-            result[config.key] = clean_value(config.key, value)
-    return result
+        values = find_all_values(text, pattern)
+        if not values:
+            confidence[config.key] = "low"
+            continue
+        extracted[config.key] = clean_value(config.key, values[0])
+        confidence[config.key] = "high" if len(values) == 1 else "medium"
+    return extracted, confidence
+
+
+def extract_fields(text: str, fields: list[FieldConfig] | None = None) -> dict[str, str]:
+    extracted, _ = extract_with_confidence(text, fields)
+    return extracted

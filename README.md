@@ -53,7 +53,11 @@ Dans l'onglet **Types de documents**, la création d'un use case suit 5 étapes 
 4. **Validation humaine** : acceptez ou refusez chaque champ et chaque mot-clé suggéré, ajoutez des champs ou mots-clés manquants manuellement.
 5. **Test** : testez l'extraction sur un document avant d'enregistrer le use case.
 
-L'onglet **Validation** s'inspire de la Validation Station d'UiPath Document Understanding : les champs extraits sont à gauche, le document à droite, et la sélection d'un champ **surligne sa valeur dans le document**.
+L'onglet **Validation** s'inspire de la Validation Station d'UiPath Document Understanding :
+
+- les champs extraits sont à gauche, le document à droite, et la sélection d'un champ **surligne sa valeur dans le document** ;
+- chaque champ affiche une **confiance heuristique** : `élevée` (une seule occurrence dans le document), `moyenne` (plusieurs valeurs candidates), `à vérifier` (champ non trouvé) — un vrai score de confiance nécessitera un LLM ;
+- **remplissage assisté** : sélectionnez du texte dans le document puis cliquez « Remplir le champ actif avec la sélection » pour corriger un champ sans le retaper.
 
 Les types par défaut : Facture fournisseur, Commande, Relevé de compte, RH.
 
@@ -88,6 +92,7 @@ python3 -m pytest tests -q
 - [x] MVP : ingestion (.eml + pièces jointes, .pdf, .txt), classification, extraction, validation humaine
 - [x] Types de documents configurables avec suggestion et validation des champs
 - [x] Inbox surveillée avec routage automatique par type
+- [x] Validation avancée : confiance heuristique par champ, surlignage et remplissage par sélection de texte
 - [ ] Brancher un LLM pour la classification et l'extraction (clé API via `.env`)
 - [ ] Connexion à une boîte mail (IMAP)
 - [ ] Export des données validées vers un système tiers

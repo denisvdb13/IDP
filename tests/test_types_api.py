@@ -106,6 +106,7 @@ def test_test_extraction_endpoint(client):
     )
     assert response.status_code == 200
     assert response.json()["fields"] == {"tracking": "ABC123"}
+    assert response.json()["confidence"]["tracking"] == "high"
 
 
 def test_type_driven_classification_and_extraction(client):

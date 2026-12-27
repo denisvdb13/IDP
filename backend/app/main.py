@@ -154,9 +154,10 @@ def create_app(data_dir: str | None = None, start_inbox: bool = True) -> FastAPI
         doc = storage.get_document(request.document_id)
         if doc is None:
             raise HTTPException(status_code=404, detail="Document introuvable")
-        return {
-            "fields": extraction.extract_fields(doc.text, request.fields or None)
-        }
+        fields, confidence = extraction.extract_with_confidence(
+            doc.text, request.fields or None
+        )
+        return {"fields": fields, "confidence": confidence}
 
     @app.get("/api/document-types")
     def list_types():

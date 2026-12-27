@@ -61,12 +61,13 @@ def parse_eml(raw: bytes) -> dict:
 
 def extract_for_document(storage: Storage, doc: DocumentItem) -> Extraction:
     doc_type = storage.get_type(doc.classification or "")
-    fields = extraction.extract_fields(
+    fields, confidence = extraction.extract_with_confidence(
         doc.text, doc_type.fields if doc_type else None
     )
     return Extraction(
         document_id=doc.id,
         fields=fields,
+        confidence=confidence,
         status="pending",
         updated_at=utcnow(),
     )
